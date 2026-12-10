@@ -327,6 +327,15 @@ html,body{max-width:100%;overflow-x:hidden}
     padding-top:5px;border-top:1px solid rgba(255,255,255,.06);font-size:11.5px}
   .transport .btn{min-height:44px}
 }
+
+/* ===== 手機控制列：兩排，四鈕都完整 ===== */
+@media (max-width:600px){
+  .transport-in{gap:8px;flex-wrap:wrap}
+  .transport-in .play-btn{flex:1 1 100%;justify-content:center}
+  .transport-in .btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px;font-size:12.5px;white-space:nowrap}
+  .transport-in .tp-status{flex:1 1 100%;margin-left:0;padding-top:2px}
+  .wrap{padding-bottom:210px}
+}
 </style>
 
 </head>
@@ -357,7 +366,7 @@ html,body{max-width:100%;overflow-x:hidden}
       </div>
       <div class="drop-hint">
         <b>提示</b>
-        <span>把 .musicxml 檔拖到這裡也能載入；點樂譜空白處兩下可切換顯示 4 或 8 小節。</span>
+        <span>把 .musicxml 檔拖到這裡也能載入；<b>點樂譜任一處就從那裡開始播放</b>。</span>
       </div>
     </div>
 
@@ -487,6 +496,7 @@ html,body{max-width:100%;overflow-x:hidden}
       <span id="playLabel">開始</span>
     </button>
     <button class="btn ghost" id="btnStop">停止</button>
+    <button class="btn ghost" id="btnHome" title="回到循環開頭或樂曲開頭">回到開頭</button>
     <button class="btn ghost" id="btnMic">開啟麥克風</button>
     <div class="tp-status">
       <span>小節 <b id="curMeasure">1</b> · <span id="micState">麥克風未開啟</span></span>
@@ -504,6 +514,10 @@ html,body{max-width:100%;overflow-x:hidden}
        3. 拉奏時右側指針顯示每個音偏高／偏低幾 cents，樂譜上的音符會即時變色。<br>
        4. 一段拉完（或按停止）會出現評測報告，點小節格可跳到該處重練。<br>
        5. 想換曲目：按「載入樂譜」選 MusicXML（MuseScore 可匯出），多聲部可切換要練的聲部。</p>
+    <p><b>播放控制</b><br>
+       • 「暫停」會記住目前位置，再按「繼續」從原處接著播，不會重來。<br>
+       • 「停止」與「回到開頭」會把位置歸零，下次從循環開頭開始。<br>
+       • 直接點樂譜上任何一個音，就從那個音開始播放（會自動對到最近的音符）。</p>
     <div class="modal-actions">
       <button class="btn primary" id="btnHelpClose">知道了</button>
     </div>
@@ -552,7 +566,7 @@ var state={
   metroNext:0, voices:[],
   frames:[], results:{}, elemMap:null, playhead:null,
   gain:null, beatFlash:-1, curPainted:-1, tickRaf:null, tickCount:0,
-  cacheWindow:null, cachePass:null, nowNoteIdx:-1,
+  cacheWindow:null, cachePass:null, nowNoteIdx:-1, pausedBeat:null,
   posMap:null, curMarker:null, curIdx:-2,
   history:[], lastLive:0
 };
@@ -821,15 +835,61 @@ function buildEvents(fromBeat,toBeat){
   return evs;
 }
 var scheduleTimer=null;
-function startPlay(){
+function jumpToBeat(beat){
+  if(!state.score) return;
+  var part=activePart();
+  if(!part) return;
+  var ls=loopStartBeat(), le=loopEndBeat();
+  var best=null, bestD=1e9;
+  part.notes.forEach(function(n){
+    if(n.rest) return;
+    if(n.start<ls-0.001||n.start>=le-0.001) return;
+    var d=Math.abs(n.start-beat);
+    if(d<bestD){ bestD=d; best=n; }
+  });
+  var target=(best?best.start:beat);
+  if(target<ls) target=ls;
+  if(target>=le) target=Math.max(ls,le-0.001);
+  // 讓該音所在的視窗跟著移動
+  var m=Math.floor((best?best.start:beat)/measureBeatsOf(state.score))||0;
+  state.winStart=m;
+  state.cacheWindow=null;
+  state.pausedBeat=null;
+  state.curIdx=-2;
+  var wasPlaying=state.playing;
+  if(wasPlaying) stopPlay(true);
+  renderScore();
+  updateLive(null,null);
+  startPlay(target);
+  var mm=beatMeasure(target);
+  toast('從第 '+(mm+1)+' 小節開始');
+}
+function beatMeasure(beat){
+  var part=activePart(), ms=part.measureStarts, mb=measureBeatsOf(state.score);
+  for(var i=ms.length-1;i>=0;i--){ if(beat>=ms[i]-0.001) return i; }
+  return 0;
+}
+function startPlay(fromBeat){
   if(!state.score) return;
   var ac;
   try{ ac=ensureAudio(); }catch(e){ toast(e.message); return; }
   resumeAudio();
-  var fromB=loopStartBeat();
+  var ls=loopStartBeat(), le=loopEndBeat();
+  var fromB;
+  if(typeof fromBeat==='number'){
+    fromB=Math.max(ls,Math.min(le-0.1,fromBeat));
+    state.pausedBeat=null;
+  }else if(state.pausedBeat!=null&&state.pausedBeat>=ls-0.01&&state.pausedBeat<le-0.01){
+    fromB=Math.max(ls,Math.min(le-0.1,state.pausedBeat));
+    state.pausedBeat=null;
+  }else{
+    fromB=ls;
+    state.pausedBeat=null;
+  }
   state.events=buildEvents(fromB,loopEndBeat());
   state.evIdx=0;
-  var prep=state.countIn?measureBeatsOf(state.score):0;
+  var atHead=(fromB<=ls+0.001);
+  var prep=(state.countIn&&atHead)?measureBeatsOf(state.score):0;
   var t0=ac.currentTime+0.2+prep*secPerBeat();
   state.startBeat=fromB;
   state.startTime=t0;
@@ -849,12 +909,18 @@ function startPlay(){
   updateLive(null,null);
   startTick();
 }
+function updatePlayLabel(){
+  if(!els.playLabel) return;
+  if(state.playing){ els.playLabel.textContent='暫停'; return; }
+  els.playLabel.textContent=(state.pausedBeat!=null)?'繼續':'開始';
+}
 function stopPlay(silent){
   if(scheduleTimer){ clearInterval(scheduleTimer); scheduleTimer=null; }
   var wasPlaying=state.playing;
+  if(wasPlaying) state.pausedBeat=Math.min(currentBeat(),loopEndBeat()-0.001);
   state.playing=false;
   stopAllVoices();
-  els.playLabel.textContent='開始';
+  updatePlayLabel();
   els.btnPlay.classList.remove('is-playing');
   var ms2=document.getElementById('mascot'); if(ms2) ms2.classList.remove('is-playing');
   if(state.playhead) state.playhead.setAttribute('opacity','0');
@@ -889,7 +955,7 @@ function schedule(){
   }
   if(now>endT){
     if(state.loop){ loopRestart(); }
-    else { stopPlay(false); }
+    else { state.pausedBeat=null; stopPlay(false); }
   }
 }
 function loopRestart(){
@@ -1343,6 +1409,7 @@ function renderScore(){
   var winStart=part.measureStarts[sM];
   var winEnd=(eM<L)?part.measureStarts[eM]:winStart+(L-sM)*mb;
   if(winEnd<=winStart) winEnd=winStart+mb;
+  state.winRange={start:winStart,end:winEnd,left:LEFT,right:RIGHT,W:W};
   function xOf(b){ return LEFT+(b-winStart)/(winEnd-winStart)*(W-LEFT-RIGHT); }
   function yOf(dias){ return STAFF_BOTTOM-(dias-30)*STEP; }
 
@@ -1363,6 +1430,21 @@ function renderScore(){
   gStaff.appendChild(mk('line',{x1:LEFT-10,y1:STAFF_H,x2:LEFT-10,y2:STAFF_BOTTOM,stroke:'rgba(244,236,226,.4)','stroke-width':1.3}));
   gStaff.appendChild(mk('line',{x1:W-RIGHT+8,y1:STAFF_H,x2:W-RIGHT+8,y2:STAFF_BOTTOM,stroke:'rgba(244,236,226,.45)','stroke-width':2.2}));
   svg.appendChild(gStaff);
+
+  // 點擊層：點譜面任一位置 -> 從該拍的音開始
+  var hit=mk('rect',{x:0,y:0,width:W,height:VIEW_H,fill:'transparent',style:'cursor:pointer'});
+  hit.addEventListener('click',function(ev){
+    if(!state.score||!state.winRange) return;
+    var svgEl=document.getElementById('score');
+    var r=svgEl.getBoundingClientRect();
+    var x=(ev.clientX-r.left)/r.width*W;
+    var wr=state.winRange;
+    var frac=(x-wr.left)/(wr.W-wr.left-wr.right);
+    if(frac<0) frac=0; if(frac>1) frac=1;
+    var beat=wr.start+frac*(wr.end-wr.start);
+    jumpToBeat(beat);
+  });
+  svg.appendChild(hit);
 
   var clef=mk('text',{x:22,y:153,'font-size':86,fill:'rgba(244,236,226,.72)','text-anchor':'middle',
     'font-family':'"Bravura","Noto Music","Segoe UI Symbol","Apple Symbols",serif'},'\uD834\uDD1E');
@@ -1917,7 +1999,23 @@ function bind(){
     if(state.mode!=='demo') ensureMic(true);
     startPlay();
   });
-  els.btnStop.addEventListener('click',function(){ stopPlay(false); });
+  els.btnStop.addEventListener('click',function(){
+    // 停止 = 回開頭；暫停才保留續播位置
+    if(state.playing) stopPlay(false);
+    state.pausedBeat=null;
+    updatePlayLabel();
+  });
+  els.btnHome.addEventListener('click',function(){
+    var wasPlaying=state.playing;
+    state.pausedBeat=null;
+    if(wasPlaying){
+      stopPlay(true);
+      startPlay();
+    }else{
+      if(state.mode!=='demo') ensureMic(true);
+      startPlay();
+    }
+  });
   els.btnMic.addEventListener('click',function(){
     if(state.micOn){ toast('麥克風已在運作'); return; }
     ensureMic(false);
@@ -2024,6 +2122,7 @@ function init(){
   els.score=$('score'); els.gauge=$('gauge'); els.strip=$('strip');
   els.partSwitch=$('partSwitch'); els.scoreMeta=$('scoreMeta');
   els.playLabel=$('playLabel'); els.btnPlay=$('btnPlay'); els.btnStop=$('btnStop'); els.btnMic=$('btnMic');
+  els.btnHome=$('btnHome');
   els.micDot=$('micDot'); els.micState=$('micState'); els.curMeasure=$('curMeasure'); els.beatDots=$('beatDots');
   els.noteNow=$('noteNow'); els.noteTarget=$('noteTarget'); els.centsNow=$('centsNow'); els.fingerNow=$('fingerNow');
   els.statGood=$('statGood'); els.statMid=$('statMid'); els.statBad=$('statBad'); els.statScore=$('statScore');
