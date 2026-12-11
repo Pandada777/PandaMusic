@@ -127,9 +127,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 input[type=range]::-moz-range-track{height:5px;border-radius:99px;background:#3a3344}
 input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#f6e3c6;border:2px solid #b98b4d}
 .quick{display:flex;gap:6px;flex-wrap:wrap}
-.quick button{font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.03);min-height:32px}
+.quick button{font-size:12px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.03);min-height:32px}
 .quick button:hover{color:var(--ink);border-color:var(--line2)}
 .quick button.is-on{color:var(--amber);border-color:rgba(233,184,114,.5);background:rgba(233,184,114,.1)}
+#rangeQuick{flex-wrap:nowrap;gap:5px}
+#rangeQuick button{padding:6px 7px;font-size:11.5px;white-space:nowrap;letter-spacing:-.01em}
+
 .hint{font-size:11.5px;color:var(--muted2);line-height:1.6}
 select{font-family:inherit;font-size:14px;color:var(--ink);background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:7px 9px;min-height:38px}
 .range-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -439,9 +442,10 @@ html,body{max-width:100%;overflow-x:hidden}
       </div>
       <div class="quick" id="rangeQuick">
         <button data-range="all">全曲</button>
-        <button data-range="1-8">1–8 主題</button>
-        <button data-range="17-24">17–24 琶音</button>
-        <button data-range="33-40">33–40 音群</button>
+        <button data-range="10-16">10~16</button>
+        <button data-range="13-24">13~24</button>
+        <button data-range="17-24">17~24</button>
+        <button data-range="26-41">26~41</button>
       </div>
     </div>
 
