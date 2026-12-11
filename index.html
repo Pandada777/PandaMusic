@@ -613,12 +613,32 @@ function noteLabel(n){
 function midiName(m){
   return NOTE_NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1);
 }
-function fingerHint(midi){
+/* 指定段落使用第三把位：第 27–29 小節（B5 A5 B5 C♯6 D6） */
+var THIRD_POS_MEASURES=[27,28,29];
+var THIRD_POS_FINGERS={
+  83:'E弦 · 第2指 · 第三把位',   /* B5 */
+  81:'E弦 · 第1指 · 第三把位',   /* A5 */
+  85:'E弦 · 第3指 · 第三把位',   /* C♯6 */
+  86:'E弦 · 第4指 · 第三把位'    /* D6 */
+};
+var FP_NAME=['空弦','第1指','第2指','第3指','第4指'];
+function fingForString(midi,openMidi){
+  var s=midi-openMidi;
+  if(s<0||s>7) return null;
+  var f=s===0?0:(s<=2?1:(s<=4?2:(s<=5?3:4)));
+  return {finger:f};
+}
+function fingerHint(midi,note){
+  /* 若指定了音所在小節，且落在第三把位段落，用實測指法 */
+  if(note&&note.m&&THIRD_POS_MEASURES.indexOf(note.m)>-1&&THIRD_POS_FINGERS[midi]){
+    return THIRD_POS_FINGERS[midi];
+  }
+  /* 其餘一律沿用原本的低把位推算 */
   for(var i=OPEN_STRINGS.length-1;i>=0;i--){
-    var s=midi-OPEN_STRINGS[i].m;
-    if(s>=0&&s<=7){
-      var f=s===0?0:(s<=2?1:(s<=4?2:(s<=5?3:4)));
-      return OPEN_STRINGS[i].n+'弦 · '+(f===0?'空弦':'第'+f+'指');
+    var st=OPEN_STRINGS[i];
+    var r=fingForString(midi,st.m);
+    if(r){
+      return st.n+'弦 · '+(r.finger===0?'空弦':FP_NAME[r.finger]);
     }
   }
   return '';
@@ -1812,8 +1832,16 @@ function setLoop(startM,endM){
   els.rangeEnd.value=String(state.loopEndM);
   state.winStart=state.loopStartM;
   state.winCount=Math.max(2,Math.min(8,state.loopEndM-state.loopStartM+1));
+  /* 換範圍就等於重新指定起點，清掉舊的續播位置 */
+  var wasPlaying=state.playing;
+  if(wasPlaying) stopPlay(true);
+  state.pausedBeat=null;
+  state.cacheWindow=null;
+  state.curIdx=-2;
   renderScore(); paintStrip(); updateMeta();
-  if(state.playing){ stopPlay(true); startPlay(); }
+  updatePlayLabel();
+  updateLive(null,null);
+  if(wasPlaying) startPlay();
 }
 function populateMeasures(){
   var p=activePart(); if(!p) return;
@@ -1880,7 +1908,7 @@ function updateLive(freq,res){
     var cap='唱名 '+solfegeOf(tgt)+' · 小節 '+(tgt.m||1);
     if(!singing) cap='即將 · '+cap;
     els.noteTarget.textContent=cap;
-    els.fingerNow.textContent=state.finger?fingerHint(tgt.midi):'';
+    els.fingerNow.textContent=state.finger?fingerHint(tgt.midi,tgt):'';
   }else{
     els.noteNow.classList.add('is-empty');
     els.noteNow.textContent='準備中';
