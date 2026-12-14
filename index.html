@@ -186,6 +186,33 @@ select{font-family:inherit;font-size:14px;color:var(--ink);background:var(--pane
 .history span{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
 
 /* ===== SECTION: transport ===== */
+
+/* ===== SECTION: recording ===== */
+.rec-card{margin-top:14px;padding:16px}
+.rec-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.rec-head h2{font-size:15px;letter-spacing:.04em}
+.rec-actions{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rec-hint{font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:10px}
+.rec-list{display:flex;flex-direction:column;gap:10px}
+.rec-empty{font-size:13px;color:var(--muted2);padding:8px 2px;line-height:1.7}
+.rec-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025)}
+.rec-meta{min-width:118px;display:flex;flex-direction:column;gap:2px}
+.rec-meta b{font-size:13px;font-weight:620}
+.rec-meta span{font-size:11.5px;color:var(--muted)}
+.rec-audio{flex:1 1 220px;min-width:0;height:34px}
+.rec-tools{display:flex;gap:8px;flex-wrap:wrap}
+.rec-mini{font-size:12px;padding:6px 10px;border-radius:9px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--ink);text-decoration:none;line-height:1.2;cursor:pointer}
+.rec-mini:hover{background:rgba(255,255,255,.09)}
+.report-audio{margin-top:12px;padding:10px 12px;border:1px solid rgba(233,184,114,.35);border-radius:12px;background:rgba(233,184,114,.07)}
+.ra-cap{font-size:12.5px;color:var(--amber);margin-bottom:6px}
+#btnRec.is-rec{background:linear-gradient(180deg,#f0a08a,#d97a5f);color:#2a120d;border-color:rgba(240,160,138,.5)}
+@media (max-width:600px){
+  .rec-card{padding:13px}
+  .rec-row{flex-direction:column;align-items:stretch}
+  .rec-audio{width:100%}
+  .rec-tools{justify-content:flex-end}
+  .rec-actions{margin-left:0;width:100%;justify-content:space-between}
+}
 .transport{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(16,13,19,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .transport-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .play-btn{display:inline-flex;align-items:center;gap:9px;padding:11px 22px;border-radius:11px;background:linear-gradient(180deg,#f0c78a,#d9a45f);color:#2a1d0d;font-weight:700;font-size:14.5px;min-height:46px;box-shadow:0 6px 18px rgba(217,164,95,.22)}
@@ -490,6 +517,19 @@ html,body{max-width:100%;overflow-x:hidden}
     <div id="reportBody" hidden></div>
   </section>
 
+  <!-- SECTION: recording -->
+  <section class="card rec-card" id="recCard">
+    <div class="rec-head">
+      <h2>錄音回放</h2>
+      <div class="rec-actions">
+        <label class="sw"><input type="checkbox" id="optAutoRec" checked><span>練習時自動錄音</span></label>
+        <button class="btn primary" id="btnRec">開始錄音</button>
+      </div>
+    </div>
+    <div class="rec-hint">把這次拉的聲音錄下來，一回頭就能聽：對照分數聽聽哪個音偏高、哪個音偏低。錄音只留在這台裝置，不會上傳。</div>
+    <div class="rec-list" id="recList"></div>
+  </section>
+
 </div>
 
 <!-- SECTION: transport -->
@@ -518,6 +558,11 @@ html,body{max-width:100%;overflow-x:hidden}
        3. 拉奏時右側指針顯示每個音偏高／偏低幾 cents，樂譜上的音符會即時變色。<br>
        4. 一段拉完（或按停止）會出現評測報告，點小節格可跳到該處重練。<br>
        5. 想換曲目：按「載入樂譜」選 MusicXML（MuseScore 可匯出），多聲部可切換要練的聲部。</p>
+    <p><b>錄音回放</b><br>
+       • 按「開始錄音」可隨時手動錄；勾著「練習時自動錄音」時，練習／跟奏按開始就會自動錄下這一段。<br>
+       • 錄完會出現在下面的清單，可直接播放；按「慢速 0.7×」用慢速聽，更容易聽出音準差在哪。<br>
+       • 評測報告裡也會出現「這次拉奏的錄音」，邊聽邊對照逐音回饋。<br>
+       • 錄音只存在這台裝置的記憶體裡，重新整理就清除，不會上傳到任何地方。</p>
     <p><b>播放控制</b><br>
        • 「暫停」會記住目前位置，再按「繼續」從原處接著播，不會重來。<br>
        • 「停止」與「回到開頭」會把位置歸零，下次從循環開頭開始。<br>
@@ -572,7 +617,8 @@ var state={
   gain:null, beatFlash:-1, curPainted:-1, tickRaf:null, tickCount:0,
   cacheWindow:null, cachePass:null, nowNoteIdx:-1, pausedBeat:null,
   posMap:null, curMarker:null, curIdx:-2,
-  history:[], lastLive:0
+  history:[], lastLive:0,
+  passSeq:0, rec:null, recordings:[], autoRec:true, lastReportPassId:-1
 };
 
 var els={};
@@ -932,6 +978,7 @@ function startPlay(fromBeat){
   paintCurrent();
   updateLive(null,null);
   startTick();
+  maybeAutoRec();
 }
 function updatePlayLabel(){
   if(!els.playLabel) return;
@@ -951,6 +998,7 @@ function stopPlay(silent){
   state.curIdx=-2;
   paintCurrent();
   updateLive(null,null);
+  stopRec();
   if(!silent&&wasPlaying) finalizePass(true);
 }
 function schedule(){
@@ -984,6 +1032,7 @@ function schedule(){
 }
 function loopRestart(){
   finalizePass(false);
+  stopRec();
   var ac=state.ac;
   var fromB=loopStartBeat();
   state.startBeat=fromB;
@@ -994,6 +1043,7 @@ function loopRestart(){
   resetPass();
   state.curIdx=-2;
   paintCurrent();
+  maybeAutoRec();
 }
 
 /* ===== SECTION: pitch detection ===== */
@@ -1042,7 +1092,7 @@ function detectPitch(buf,sr){
   var rms=0;
   for(i=0;i<n;i++) rms+=buf[i]*buf[i];
   rms=Math.sqrt(rms/n);
-  if(rms<0.005) return null;
+  if(rms<0.0032) return null;
   var mean=0;
   for(i=0;i<n;i++) mean+=buf[i];
   mean/=n;
@@ -1060,7 +1110,7 @@ function detectPitch(buf,sr){
   }
   var gmax=0;
   for(lag=minLag;lag<=maxLag;lag++) if(nsdf[lag]>gmax) gmax=nsdf[lag];
-  if(gmax<0.3) return null;
+  if(gmax<0.24) return null;
   var thr=gmax*0.85, peak=-1;
   for(lag=minLag+1;lag<maxLag;lag++){
     if(nsdf[lag]>=thr&&nsdf[lag]>=nsdf[lag-1]&&nsdf[lag]>=nsdf[lag+1]){ peak=lag; break; }
@@ -1075,6 +1125,16 @@ function detectPitch(buf,sr){
   if(!isFinite(f)||f<60||f>3000) return null;
   return {freq:f,conf:clamp(gmax,0,1),rms:rms};
 }
+function snapOctave(f){
+  if(f===null||f===undefined) return f;
+  if(!state.playing||state.mode==='demo') return f;
+  var t=targetNoteAt(currentBeat());
+  if(!t) return f;
+  var dev=cents(f,midiToFreq(t.midi));
+  if(dev>880&&dev<1560) return f/2;
+  if(dev<-880&&dev>-1560) return f*2;
+  return f;
+}
 function pitchLoop(){
   if(!state.analyser||!state.ac) return;
   var buf=new Float32Array(state.analyser.fftSize);
@@ -1082,11 +1142,11 @@ function pitchLoop(){
   var res=detectPitch(buf,state.ac.sampleRate);
   if(res){
     recent.push(res.freq);
-    if(recent.length>5) recent.shift();
+    if(recent.length>3) recent.shift();
   }else if(recent.length){
     recent.shift();
   }
-  var f=median(recent);
+  var f=snapOctave(median(recent));
   updateLive(f,res);
   if(state.playing&&state.micOn&&state.mode!=='demo'&&f){
     state.frames.push({beat:currentBeat(),freq:f,conf:res?res.conf:0.4});
@@ -1094,10 +1154,183 @@ function pitchLoop(){
   }
 }
 
+
+/* ===== SECTION: recording ===== */
+var REC_LIMIT=5, recTimer=null;
+function pickMime(){
+  if(!window.MediaRecorder) return '';
+  var cands=['audio/webm;codecs=opus','audio/webm','audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/aac'];
+  for(var i=0;i<cands.length;i++){
+    try{
+      if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+    }catch(e){}
+  }
+  return '';
+}
+function startRec(){
+  if(state.rec&&state.rec.active) return true;
+  if(!window.MediaRecorder){ toast('這個瀏覽器不支援錄音，請改用 Chrome、Edge 或 Safari 14 以上'); return false; }
+  if(!state.micStream){ toast('請先開啟麥克風再錄音'); return false; }
+  var mime=pickMime(), mr=null;
+  try{
+    mr=mime?new MediaRecorder(state.micStream,{mimeType:mime}):new MediaRecorder(state.micStream);
+  }catch(e){
+    try{ mr=new MediaRecorder(state.micStream); }catch(e2){
+      toast('無法開始錄音：'+((e2&&e2.message)||'這個裝置不支援'));
+      return false;
+    }
+  }
+  var sess={
+    active:true, mime:(mr.mimeType||mime||'audio/webm'), chunks:[], t0:Date.now(),
+    passId:state.passSeq, mLabel:(state.loopStartM+1)+'–'+(state.loopEndM+1),
+    part:activePart().name, bpm:state.bpm
+  };
+  mr.ondataavailable=function(ev){ if(ev.data&&ev.data.size) sess.chunks.push(ev.data); };
+  mr.onstop=function(){ finishRec(sess); };
+  mr.onerror=function(){ toast('錄音中斷，請再按一次錄音'); sess.active=false; if(state.rec===sess){ state.rec=null; updateRecBtn(); } };
+  try{ mr.start(250); }catch(e){ try{ mr.start(); }catch(e2){
+    toast('無法開始錄音：'+((e2&&e2.message)||'裝置忙碌中')); return false;
+  } }
+  sess.mr=mr;
+  state.rec=sess;
+  updateRecBtn();
+  return true;
+}
+function stopRec(){
+  var sess=state.rec;
+  if(!sess||!sess.active) return;
+  sess.active=false;
+  if(state.rec===sess) state.rec=null;
+  updateRecBtn();
+  try{ sess.mr.stop(); }catch(e){ finishRec(sess); }
+}
+function finishRec(sess){
+  var blob=null;
+  try{ blob=new Blob(sess.chunks,{type:sess.mime||'audio/webm'}); }catch(e){ return; }
+  if(!blob.size) return;
+  var url=URL.createObjectURL(blob);
+  var entry={
+    id:'r'+Date.now(), url:url, blob:blob, mime:(sess.mime||'audio/webm'),
+    sec:Math.max(1,Math.round((Date.now()-sess.t0)/1000)),
+    passId:sess.passId, mLabel:sess.mLabel, part:sess.part, bpm:sess.bpm
+  };
+  state.recordings.unshift(entry);
+  while(state.recordings.length>REC_LIMIT){
+    var old=state.recordings.pop();
+    try{ URL.revokeObjectURL(old.url); }catch(e){}
+  }
+  renderRecList();
+  attachReportAudio(entry);
+}
+function updateRecBtn(){
+  if(!els.btnRec) return;
+  var on=!!(state.rec&&state.rec.active);
+  els.btnRec.classList.toggle('is-rec',on);
+  if(on){
+    var sec=Math.max(0,Math.round((Date.now()-state.rec.t0)/1000));
+    els.btnRec.textContent='停止錄音 '+sec+'s';
+    if(!recTimer) recTimer=setInterval(updateRecBtn,500);
+  }else{
+    if(recTimer){ clearInterval(recTimer); recTimer=null; }
+    els.btnRec.textContent='開始錄音';
+  }
+}
+function maybeAutoRec(){
+  if(!state.autoRec) return;
+  if(state.mode==='demo') return;
+  if(!state.micOn) return;
+  startRec();
+}
+function fmtDur(sec){
+  var m=Math.floor(sec/60), ss=sec%60;
+  return m+':'+(ss<10?'0':'')+ss;
+}
+function fixBlobDuration(au){
+  // MediaRecorder 產生的 blob 沒有時長資訊，播放器會顯示 0:00 且不能拖動
+  function fix(){
+    if(!isFinite(au.duration)||au.duration<=0){
+      try{ au.currentTime=1e6; }catch(e){}
+    }
+  }
+  function reset(){
+    if(isFinite(au.duration)&&au.duration>0){
+      try{ au.currentTime=0; }catch(e){}
+    }
+  }
+  au.addEventListener('loadedmetadata',function(){ fix(); setTimeout(fix,120); });
+  au.addEventListener('durationchange',function(){ reset(); });
+  au.addEventListener('seeked',function(){ if(au.currentTime>1e5) reset(); });
+}
+function slowBtn(au){
+  var sp=document.createElement('button');
+  sp.className='rec-mini';
+  sp.type='button';
+  sp.textContent='慢速 0.7×';
+  sp.addEventListener('click',function(){
+    var slow=au.playbackRate!==0.7;
+    au.playbackRate=slow?0.7:1;
+    sp.textContent=slow?'正常 1×':'慢速 0.7×';
+  });
+  return sp;
+}
+function renderRecList(){
+  var box=els.recList;
+  if(!box) return;
+  while(box.firstChild) box.removeChild(box.firstChild);
+  if(!state.recordings.length){
+    var em=document.createElement('div');
+    em.className='rec-empty';
+    em.textContent='還沒有錄音。按右上「開始錄音」，或直接按開始練習（自動錄音開啟時）就會錄下這一段。';
+    box.appendChild(em);
+    return;
+  }
+  state.recordings.forEach(function(r){
+    var row=document.createElement('div'); row.className='rec-row';
+    var meta=document.createElement('div'); meta.className='rec-meta';
+    var t=document.createElement('b'); t.textContent='小節 '+r.mLabel+' · '+r.part;
+    var s=document.createElement('span'); s.textContent=fmtDur(r.sec)+' · BPM '+r.bpm;
+    meta.appendChild(t); meta.appendChild(s);
+    var au=document.createElement('audio');
+    au.controls=true; au.preload='metadata'; au.src=r.url; au.className='rec-audio';
+    fixBlobDuration(au);
+    var tools=document.createElement('div'); tools.className='rec-tools';
+    tools.appendChild(slowBtn(au));
+    var dl=document.createElement('a');
+    dl.className='rec-mini';
+    dl.href=r.url;
+    dl.setAttribute('download','Panda卡農錄音-小節'+r.mLabel+'-'+r.id+(/mp4|aac/.test(r.mime)?'.m4a':'.webm'));
+    dl.textContent='下載';
+    tools.appendChild(dl);
+    row.appendChild(meta); row.appendChild(au); row.appendChild(tools);
+    box.appendChild(row);
+  });
+}
+function attachReportAudio(entry){
+  var box=els.reportAudio;
+  if(!box) return;
+  if(!entry) entry=state.recordings[0];
+  if(!entry) return;
+  if(state.lastReportPassId==null) return;
+  var same=(entry.passId===state.lastReportPassId);
+  if(!same&&state.lastReportPassId-entry.passId>2) return;
+  while(box.firstChild) box.removeChild(box.firstChild);
+  var cap=document.createElement('div');
+  cap.className='ra-cap';
+  cap.textContent=(same?'這次拉奏的錄音（小節 ':'最近一段錄音（小節 ')+entry.mLabel+'）· 先聽一遍，再對照上面的逐音回饋';
+  var au=document.createElement('audio');
+  au.controls=true; au.preload='metadata'; au.src=entry.url; au.className='rec-audio';
+  fixBlobDuration(au);
+  var wrap=document.createElement('div');
+  wrap.className='rec-tools';
+  wrap.appendChild(slowBtn(au));
+  box.appendChild(cap); box.appendChild(au); box.appendChild(wrap);
+  box.hidden=false;
+}
 /* ===== SECTION: evaluation ===== */
 function resetPass(){
   state.frames=[]; state.results={};
   state.cachePass=null;
+  state.passSeq=(state.passSeq||0)+1;
   updateStats();
   applyResultColors();
 }
@@ -1267,10 +1500,27 @@ function renderReport(s){
   grid.appendChild(kpi('已評測音',s.evaluated+' / '+s.total,''));
   body.appendChild(grid);
 
+  state.lastReportPassId=state.passSeq;
+  var ra=document.createElement('div');
+  ra.className='report-audio';
+  ra.id='reportAudio';
+  ra.hidden=true;
+  var raCap=document.createElement('div');
+  raCap.className='ra-cap';
+  raCap.textContent='這段錄音處理中…';
+  ra.appendChild(raCap);
+  body.appendChild(ra);
+  els.reportAudio=ra;
+  var lastRec=state.recordings[0];
+  if(lastRec) attachReportAudio(lastRec);
+
   var ul=document.createElement('ul'); ul.className='suggest';
   var tips=[];
   if(s.none/s.total>0.25){
     tips.push('有 '+s.none+' 個音沒有測到音高：把麥克風靠近琴身 30–50 公分、延長每個音，或先切「跟奏」跟著示範拉一次。');
+  }
+  if(state.recordings.length){
+    tips.push('可以先播下面的「這次拉奏的錄音」，用 0.7× 慢速聽，再對照紅色的音一個一個抓。');
   }
   if(s.avgCents!==null&&s.avgCents>15){
     tips.push('整體偏高約 +'+s.avgCents+' cents：落指可稍微往琴橋方向挪，並用空弦音重新校對 A 弦。');
@@ -2052,6 +2302,15 @@ function bind(){
     if(state.micOn){ toast('麥克風已在運作'); return; }
     ensureMic(false);
   });
+  els.btnRec.addEventListener('click',async function(){
+    if(state.rec&&state.rec.active){ stopRec(); return; }
+    var ok=await ensureMic(false);
+    if(!ok) return;
+    if(startRec()) toast('開始錄音，拉完再按一次停止');
+  });
+  els.optAutoRec.addEventListener('change',function(){
+    state.autoRec=els.optAutoRec.checked;
+  });
   els.modeSeg.addEventListener('click',function(e){
     var b=e.target.closest('[data-mode]');
     if(b) setMode(b.getAttribute('data-mode'));
@@ -2166,6 +2425,7 @@ function init(){
   els.toast=$('toast'); els.helpModal=$('helpModal'); els.loadModal=$('loadModal');
   els.fileInput=$('fileInput'); els.btnLoad=$('btnLoad'); els.btnLoadCancel=$('btnLoadCancel');
   els.btnHelp=$('btnHelp'); els.btnHelpClose=$('btnHelpClose'); els.scoreCard=$('scoreCard');
+  els.btnRec=$('btnRec'); els.optAutoRec=$('optAutoRec'); els.recList=$('recList'); els.reportAudio=null;
 
   
 
@@ -2185,8 +2445,10 @@ function init(){
   var q=els.rangeQuick.children;
   if(q&&q[0]) q[0].classList.add('is-on');
   updateStats();
+  renderRecList();
 
   window.addEventListener('beforeunload',function(){
+    try{ stopRec(); }catch(e){}
     if(state.micStream){
       state.micStream.getTracks().forEach(function(t){ t.stop(); });
     }
