@@ -604,7 +604,8 @@ html,body{max-width:100%;overflow-x:hidden}
        • 循環範圍的快捷按鈕會跟著換成該曲適用的段落。</p>
     <p><b>老師鋼琴伴奏</b><br>
        • 卡農可勾「老師鋼琴伴奏（卡農）」，播放時會播出老師彈的鋼琴伴奏音檔（內含第一小提琴）。<br>
-       • 老師實際速度約 61 BPM，系統已逐小節對拍，譜面游標會跟著鋼琴走；此時速度滑桿鎖定，另一聲部與節拍器會自動關閉。<br>
+       • 老師實際速度約 61 BPM，系統已逐小節對拍，譜面游標會跟著鋼琴走；此時速度滑桿鎖定、節拍器自動關閉。<br>
+       • <b>另一部小提琴會用合成音一起彈</b>：你練第一小提琴時，網頁會同時幫你拉第二小提琴（反之亦然，但練第二小提琴時第一小提琴已由音檔提供，不會重複）。它的音量可用「音量調整」裡該聲部的滑桿單獨控制。<br>
        • 這檔伴奏前面有 <b>4 小節鋼琴前奏</b>（鋼琴先彈，兩把小提琴從第 5 小節才進）。勾了伴奏，譜面左側就會多出 <b>4 個空小節（前1～前4，全小節休止）</b>，游標先掃過這 4 個空小節，才進入第 1 小節；側欄同時顯示「前奏剩 X 小節」。若從中間小節開始，就不顯示前奏，直接從該小節的伴奏進入。<br>
        • 伴奏音檔只存在這個網頁檔案內，不會上傳到任何地方；換到其他曲目會自動關閉。</p>
     <p><b>音量調整</b><br>
@@ -1065,9 +1066,10 @@ function modeGain(){
 function buildEvents(fromBeat,toBeat){
   var evs=[], parts=state.score.parts;
   parts.forEach(function(p,pi){
-    var g=(pi===state.partIndex)?modeGain():((state.accomp&&!state.pianoOn)?0.4:0);
+    var g=(pi===state.partIndex)?modeGain():((state.accomp||(state.pianoOn&&pi!==0))?0.4:0);
     if(g<=0.001) return;
     p.notes.forEach(function(n){
+      if(n.rest||!(n.midi>0)) return;
       if(n.start>=fromBeat-0.001&&n.start<toBeat-0.001){
         evs.push({beat:n.start,dur:n.dur,midi:n.midi,gain:g,pi:pi});
       }
