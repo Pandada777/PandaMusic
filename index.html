@@ -605,7 +605,7 @@ html,body{max-width:100%;overflow-x:hidden}
     <p><b>老師鋼琴伴奏</b><br>
        • 卡農可勾「老師鋼琴伴奏（卡農）」，播放時會播出老師彈的鋼琴伴奏音檔（內含第一小提琴）。<br>
        • 老師實際速度約 61 BPM，系統已逐小節對拍，譜面游標會跟著鋼琴走；此時速度滑桿鎖定，另一聲部與節拍器會自動關閉。<br>
-       • 這檔伴奏前面有 <b>4 小節鋼琴前奏</b>（鋼琴先彈，第一小提琴從第 5 小節才進）。從頭播放會完整聽見前奏，側欄顯示「前奏剩 X 小節」，數完再拉第一小節；若從中間小節開始，就直接從該小節的伴奏進入。<br>
+       • 這檔伴奏前面有 <b>4 小節鋼琴前奏</b>（鋼琴先彈，兩把小提琴從第 5 小節才進）。勾了伴奏，譜面左側就會多出 <b>4 個空小節（前1～前4，全小節休止）</b>，游標先掃過這 4 個空小節，才進入第 1 小節；側欄同時顯示「前奏剩 X 小節」。若從中間小節開始，就不顯示前奏，直接從該小節的伴奏進入。<br>
        • 伴奏音檔只存在這個網頁檔案內，不會上傳到任何地方；換到其他曲目會自動關閉。</p>
     <p><b>音量調整</b><br>
        • 「音量調整」可分開控制每個小提琴聲部、節拍器、老師鋼琴伴奏與整體音量。<br>
@@ -669,7 +669,7 @@ var state={
   posMap:null, curMarker:null, curIdx:-2,
   history:[], lastLive:0,
   passSeq:0, rec:null, recordings:[], autoRec:true, lastReportPassId:-1,
-  pianoOn:false, pianoBuf:null, pianoSrc:null, pianoT0:0, pianoP0:0, pianoCurve:null, pianoLeadBeats:0, introLeadSec:0, bpmPrePiano:null,
+  pianoOn:false, pianoBuf:null, pianoSrc:null, pianoT0:0, pianoP0:0, pianoCurve:null, pianoLeadBeats:0, introLeadSec:0, introVisible:false, inIntro:false, bpmPrePiano:null,
   accompPrePiano:null, metroPrePiano:null,
   vol:null, partBus:[], metroBus:null, pianoBus:null
 };
@@ -1135,6 +1135,8 @@ function startPlay(fromBeat){
   var withIntro=(state.pianoOn&&!!state.pianoBuf&&atHead&&ls<=0.001&&pianoLeadBeats()>0&&!state.skipIntroOnce);
   state.skipIntroOnce=false;
   state.introLeadSec=withIntro?(pianoCurve(0)-pianoCurve(-pianoLeadBeats())):0;
+  if(withIntro) state.winStart=0;
+  if(state.introVisible!==!!withIntro){ state.introVisible=!!withIntro; renderScore(); }
   var prep=(state.countIn&&atHead&&!withIntro)?measureBeatsOf(state.score):0;
   var t0=ac.currentTime+0.2+prep*secPerBeat();
   state.startBeat=fromB;
@@ -1225,6 +1227,8 @@ function loopRestart(){
   state.startBeat=fromB;
   state.startTime=ac.currentTime+0.05;
   state.introLeadSec=re?(pianoCurve(0)-pianoCurve(-pianoLeadBeats())):0;
+  if(re) state.winStart=state.loopStartM;
+  if(state.introVisible!==!!re){ state.introVisible=!!re; renderScore(); }
   if(state.pianoOn&&state.pianoBuf) startPianoSrc(ac.currentTime+0.05,fromB,re);
   state.events=buildEvents(fromB,loopEndBeat());
   state.evIdx=0;
@@ -1466,6 +1470,7 @@ function disablePiano(silent){
     els.optMetro.checked=!!state.metroPrePiano;
     state.metroPrePiano=null;
   }
+  if(state.introVisible){ state.introVisible=false; renderScore(); }
   renderVolUI();
   if(was&&!silent) toast('老師鋼琴伴奏已關閉');
 }
@@ -2102,10 +2107,12 @@ function renderScore(){
   var L=part.measureStarts.length;
   var sM=clamp(state.winStart,0,L-1);
   var shown=fitWindowCount();
+  if(state.introVisible&&sM===0) shown=Math.max(1,shown-PIANO_LEAD_M);
   var eM=Math.min(L,sM+shown);
   var mb=measureBeatsOf(state.score);
-  var winStart=part.measureStarts[sM];
-  var winEnd=(eM<L)?part.measureStarts[eM]:winStart+(L-sM)*mb;
+  var introM=(state.introVisible&&sM===0)?PIANO_LEAD_M:0;
+  var winStart=part.measureStarts[sM]-introM*mb;
+  var winEnd=(eM<L)?part.measureStarts[eM]:winStart+(L-sM+introM)*mb;
   if(winEnd<=winStart) winEnd=winStart+mb;
   state.winRange={start:winStart,end:winEnd,left:LEFT,right:RIGHT,W:W};
   function xOf(b){ return LEFT+(b-winStart)/(winEnd-winStart)*(W-LEFT-RIGHT); }
@@ -2173,6 +2180,22 @@ function renderScore(){
     'font-weight':700,'text-anchor':'middle','font-family':'Georgia,serif'},String(state.score.beats||4)));
   svg.appendChild(mk('text',{x:LEFT-14,y:146,fill:'rgba(244,236,226,.78)','font-size':22,
     'font-weight':700,'text-anchor':'middle','font-family':'Georgia,serif'},String(state.score.beatType||4)));
+
+  if(introM>0){
+    var midY0=STAFF_H+2*LINE_GAP;
+    var base0=part.measureStarts[sM];
+    for(var ik=0;ik<=introM;ik++){
+      var ibk=xOf(base0-(introM-ik)*mb);
+      svg.appendChild(mk('line',{x1:ibk,y1:STAFF_H,x2:ibk,y2:STAFF_BOTTOM,
+        stroke:'rgba(244,236,226,.3)','stroke-width':(ik===0?1.3:1)}));
+      if(ik<introM){
+        var icx=(ibk+xOf(base0-(introM-ik-1)*mb))/2;
+        svg.appendChild(mk('rect',{x:icx-9,y:midY0-4,width:18,height:7,fill:'rgba(244,236,226,.5)',rx:1}));
+        svg.appendChild(mk('text',{x:ibk+4,y:STAFF_H-10,fill:'#9d8bb5','font-size':11},
+          '\u524d'+String(ik+1)));
+      }
+    }
+  }
 
   for(var mi=sM;mi<eM;mi++){
     var bx=xOf(part.measureStarts[mi]);
@@ -2482,7 +2505,8 @@ function paintStrip(){
   if(!els.strip) return;
   var agg=measureAggregate();
   var cells=els.strip.children;
-  var curM=state.playing?measureIndexAt(currentBeat()):-1;
+  var curM=-1;
+  if(state.playing){ var cbNow=currentBeat(); if(cbNow>=loopStartBeat()-0.001) curM=measureIndexAt(cbNow); }
   for(var i=0;i<cells.length;i++){
     var cell=cells[i];
     cell.className='mcell';
@@ -2626,14 +2650,24 @@ function startTick(){
       els.centsNow.textContent='—';
       els.centsNow.style.color='';
       if(state.playhead){
-        state.playhead.setAttribute('x1',(LEFT-3).toFixed(1));
-        state.playhead.setAttribute('x2',(LEFT-3).toFixed(1));
-        state.playhead.setAttribute('opacity','0.3');
+        if(state.introVisible&&state.winRange){
+          var wrI=state.winRange;
+          var xI=LEFT+(beat-wrI.start)/Math.max(0.001,(wrI.end-wrI.start))*(W-wrI.left-wrI.right);
+          state.playhead.setAttribute('x1',xI.toFixed(1));
+          state.playhead.setAttribute('x2',xI.toFixed(1));
+          state.playhead.setAttribute('opacity','0.85');
+        }else{
+          state.playhead.setAttribute('x1',(LEFT-3).toFixed(1));
+          state.playhead.setAttribute('x2',(LEFT-3).toFixed(1));
+          state.playhead.setAttribute('opacity','0.3');
+        }
       }
-      if(state.curPainted!==0){ state.curPainted=0; paintStrip(); }
+      state.inIntro=true;
+      if(state.curPainted!==-1){ state.curPainted=-1; paintStrip(); }
       state.beatFlash=-1;
       return;
     }
+    if(state.inIntro){ state.inIntro=false; state.introVisible=false; renderScore(); }
     followWindow(beat);
     if(state.playhead){
       var L=p.measureStarts.length;
@@ -2835,6 +2869,7 @@ els.optPiano.addEventListener('change',function(){
         Array.prototype.forEach.call(els.bpmQuick.querySelectorAll('button'),function(b){ b.disabled=true; });
       }
       renderVolUI();
+      if(state.loopStartM===0&&!state.playing){ state.introVisible=true; renderScore(); }
       toast('老師鋼琴伴奏已開啟，速度鎖定為原速');
       if(wasPlaying) startPlay();
     });
